@@ -11,9 +11,8 @@
 //  2. TLS handshake -> uTLS loads Safari's ClientHello profile (HelloSafari_16_0),
 //     which carries GREASE and Apple's exact cipher/extension layout.
 //  3. HTTP version  -> Safari prefers HTTP/2, so the transport is configured for
-//     h2. (Note: the lab server currently advertises only http/1.1 via ALPN, so
-//     the connection gracefully falls back to HTTP/1.1. To exercise real h2, add
-//     "h2" to the server's tls.Config.NextProtos.)
+//     h2. The lab server advertises both "h2" and "http/1.1" via ALPN, so this
+//     client negotiates a full HTTP/2-over-HTTPS session (see resp.Proto).
 //
 // This file corrects three bugs from the naive draft: the uTLS import path, the
 // use of context.Context (there is no net.Context), and it keeps a single

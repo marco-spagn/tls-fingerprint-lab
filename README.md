@@ -116,9 +116,9 @@ The server's correlation engine recognizes real Safari, sees browser-grade GREAS
 in the ClientHello, and returns 200. Sending the same iPhone User-Agent from the
 native Go client would be blocked, because its JA4 exposes the Go stdlib stack.
 
-Note: the lab server currently advertises only `http/1.1` via ALPN, so the
-HTTP/2 transport in `bot_iphone.go` gracefully falls back to HTTP/1.1. To exercise
-real h2, add `"h2"` to the server's `tls.Config.NextProtos`.
+The server advertises both `h2` and `http/1.1` via ALPN, so Safari negotiates a
+full **HTTP/2 over HTTPS** connection (the client prints the negotiated `proto`).
+Everything remains inside the TLS tunnel regardless of the HTTP version.
 
 ## How to tell the experiment succeeded (read the server log)
 

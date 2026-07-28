@@ -40,6 +40,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/net/http2"
 )
 
 // ---------------------------------------------------------------------------
@@ -592,10 +594,13 @@ func main() {
 			"Generate them first (see README.md).", err)
 	}
 
+	// Advertise both HTTP/2 and HTTP/1.1 over ALPN. Real browsers prefer h2, so
+	// offering it keeps the negotiated protocol consistent with a genuine
+	// browser session (all still inside the TLS/HTTPS tunnel).
 	tlsCfg := &tls.Config{
 		Certificates: []tls.Certificate{cert},
 		MinVersion:   tls.VersionTLS12,
-		NextProtos:   []string{"http/1.1"},
+		NextProtos:   []string{"h2", "http/1.1"},
 	}
 
 	// Raw TCP listener, wrapped so we can peek each ClientHello, then wrapped
@@ -613,8 +618,17 @@ func main() {
 		WriteTimeout: 15 * time.Second,
 	}
 
-	log.Printf("Anti-Bot Detection Server listening on https://localhost%s", addr)
-	log.Printf("Waiting for connections. Try bot_standard.go and bot_hardened.go.")
+	// Enable HTTP/2 on this server. Because we drive the listener manually with
+	// srv.Serve (instead of ListenAndServeTLS), h2 is not auto-enabled, so we
+	// register it explicitly. When a client negotiates "h2" via ALPN, the
+	// standard library hands the connection to the HTTP/2 handler; "http/1.1"
+	// clients are served over HTTP/1.1. Either way the transport is HTTPS.
+	if err := http2.ConfigureServer(srv, &http2.Server{}); err != nil {
+		log.Fatalf("failed to enable HTTP/2: %v", err)
+	}
+
+	log.Printf("Anti-Bot Detection Server listening on https://localhost%s (HTTP/2 + HTTP/1.1)", addr)
+	log.Printf("Waiting for connections. Try bot_standard, bot_hardened, bot_iphone.")
 	if err := srv.Serve(tlsLn); err != nil {
 		log.Fatalf("server error: %v", err)
 	}
