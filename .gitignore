@@ -1,0 +1,9 @@
+# local self-signed certificate material — never commit
+server.crt
+server.key
+
+# build artifacts
+/server
+/bot_standard
+/bot_hardened
+*.out
