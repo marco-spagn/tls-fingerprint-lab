@@ -445,10 +445,10 @@ type verdict struct {
 	Reason  string
 }
 
-// claimsModernBrowser reports whether the User-Agent string advertises a modern
-// desktop browser (Chrome / Edge / Chromium family) that we expect to carry a
-// browser-grade TLS fingerprint.
-func claimsModernBrowser(ua string) bool {
+// claimsChromium reports whether the User-Agent advertises a Chromium-family
+// browser (Chrome / Edge / Chromium). These are the browsers that also send
+// Sec-CH-UA client hints.
+func claimsChromium(ua string) bool {
 	ua = strings.ToLower(ua)
 	if !strings.Contains(ua, "mozilla/5.0") {
 		return false
@@ -456,6 +456,28 @@ func claimsModernBrowser(ua string) bool {
 	return strings.Contains(ua, "chrome/") ||
 		strings.Contains(ua, "edg/") ||
 		strings.Contains(ua, "chromium/")
+}
+
+// claimsSafari reports whether the User-Agent advertises genuine Apple Safari
+// (WebKit). Note that Chromium UAs also contain the "safari" token, so we must
+// explicitly exclude them; a real Safari UA has "version/" and no "chrome".
+func claimsSafari(ua string) bool {
+	ua = strings.ToLower(ua)
+	if !strings.Contains(ua, "mozilla/5.0") {
+		return false
+	}
+	return strings.Contains(ua, "safari") &&
+		strings.Contains(ua, "version/") &&
+		!strings.Contains(ua, "chrome") &&
+		!strings.Contains(ua, "chromium") &&
+		!strings.Contains(ua, "edg/")
+}
+
+// claimsModernBrowser reports whether the UA advertises ANY modern browser we
+// expect to carry a browser-grade (GREASE-bearing, TLS 1.3) fingerprint,
+// whether Chromium-family or Safari.
+func claimsModernBrowser(ua string) bool {
+	return claimsChromium(ua) || claimsSafari(ua)
 }
 
 // correlate is the core "Reputation Discrepancy" logic. It compares the story
@@ -480,10 +502,11 @@ func correlate(r *http.Request, fp *Fingerprint) verdict {
 				"-> native standard-library TLS stack detected (JA4=%s)", ua, fp.JA4)}
 	}
 
-	// Signal 2: modern Chromium browsers advertise Sec-CH-UA client hints. A
-	// browser UA that never sends any client-hint header, combined with a thin
-	// extension set, is a strong bot indicator.
-	if browserUA && secChUa == "" && len(filterGREASE(fp.Extensions)) < 9 {
+	// Signal 2: Chromium browsers advertise Sec-CH-UA client hints. A Chromium UA
+	// that never sends any client-hint header, combined with a thin extension
+	// set, is a strong bot indicator. This is gated to Chromium ONLY, because
+	// Safari legitimately never sends Sec-CH-UA and must not be penalized for it.
+	if claimsChromium(ua) && secChUa == "" && len(filterGREASE(fp.Extensions)) < 9 {
 		return verdict{true, fmt.Sprintf(
 			"UA claims Chrome but no Sec-CH-UA header and only %d TLS extensions "+
 				"-> header/transport mismatch (JA4=%s)",

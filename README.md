@@ -18,6 +18,7 @@ byte for byte, why spoofing a `User-Agent` is not enough.
 | `server.go`        | HTTPS detection server on `:8443`. Peeks the raw `ClientHello`, derives a simplified JA4, and runs a correlation engine that returns **403** on a reputation discrepancy. |
 | `bot_standard.go`  | Naive bot using Go's native `net/http`. Spoofs Chrome headers but keeps Go's TLS fingerprint → **gets blocked**. |
 | `bot_hardened.go`  | Advanced bot using uTLS to impersonate Chrome 120's `ClientHello`. Fingerprint matches the header story → **gets through**. Shows where a SOCKS5/HTTP residential-proxy tunnel plugs in. |
+| `bot_iphone.go`    | Advanced bot impersonating **iOS 17 / Safari** via uTLS `HelloSafari_16_0`, with a matching iPhone User-Agent and an HTTP/2-capable transport → **gets through**. |
 
 The three files share one Go module but each declares `func main()`, so they are
 separated with **build tags** (`server`, `standard`, `hardened`). You select
@@ -100,6 +101,24 @@ Client output ends with:
 HTTP status : 200 OK
 RESULT: ALLOWED — evasion successful.
 ```
+
+## 6. Run the iPhone / Safari bot (expected: ALLOWED / 200)
+
+In terminal 2:
+
+```bash
+go run -tags iphone .
+```
+
+This impersonates iOS 17 / Safari: `HelloSafari_16_0` at the TLS layer, a genuine
+iPhone Safari User-Agent, and **no** `Sec-CH-UA` header (Safari never sends one).
+The server's correlation engine recognizes real Safari, sees browser-grade GREASE
+in the ClientHello, and returns 200. Sending the same iPhone User-Agent from the
+native Go client would be blocked, because its JA4 exposes the Go stdlib stack.
+
+Note: the lab server currently advertises only `http/1.1` via ALPN, so the
+HTTP/2 transport in `bot_iphone.go` gracefully falls back to HTTP/1.1. To exercise
+real h2, add `"h2"` to the server's `tls.Config.NextProtos`.
 
 ## How to tell the experiment succeeded (read the server log)
 
